@@ -1,0 +1,14 @@
+build/
+build*/
+.qtcreator/
+.cache/
+*.user
+*.pro.user
+*.pro.user.*
+.qmake.stash
+*.db
+*.db-shm
+*.db-wal
+logs/
+Thumbs.db
+.DS_Store
