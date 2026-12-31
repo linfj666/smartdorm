@@ -14,5 +14,6 @@ dist/
 communication.log
 simulator_state.json
 report_src/_build/
+submission/
 Thumbs.db
 .DS_Store
