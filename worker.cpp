@@ -14,7 +14,6 @@
 #include <QtMath>
 
 namespace {
-const int kGatewayPort = 45454;
 const int kCommandTimeoutMs = 5000;
 const int kMaxMessageBytes = 1024 * 1024;
 }

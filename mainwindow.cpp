@@ -35,6 +35,7 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -214,7 +215,8 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_worker, &SimulatorWorker::communicationLine, this, [this](const QString &line) {
         if (m_commLog) {
             m_commLog->appendPlainText(line);
-            m_commLog->ensureCursorVisible();
+            m_commLog->horizontalScrollBar()->setValue(0);
+            m_commLog->verticalScrollBar()->setValue(m_commLog->verticalScrollBar()->maximum());
         }
     });
     m_workerThread->start();
@@ -397,7 +399,7 @@ QWidget *MainWindow::createMainShell()
     connect(m_nav, &QListWidget::currentRowChanged, this, &MainWindow::onNavChanged);
     sideLayout->addWidget(m_nav, 1);
 
-    auto *footer = new QLabel(QStringLiteral("Qt 6.11 · SQLite · P0"), sidebar);
+    auto *footer = new QLabel(QStringLiteral("Qt 6.11 · SQLite · TCP 网关"), sidebar);
     footer->setObjectName(QStringLiteral("sidebarSub"));
     footer->setAlignment(Qt::AlignCenter);
     sideLayout->addWidget(footer);
@@ -2374,7 +2376,7 @@ void MainWindow::setSimRunningUi(bool running)
         m_simTogglePage->setEnabled(true);
     }
     if (m_simStateLabel)
-        m_simStateLabel->setText(running ? QStringLiteral("运行中：每 1 秒生成全部启用设备数据")
+        m_simStateLabel->setText(running ? QStringLiteral("运行中：已连接模拟器网关，正在接收遥测数据")
                                          : QStringLiteral("未运行（请先启动 device_simulator.exe，再点“启动模拟”）"));
 }
 
