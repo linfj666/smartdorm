@@ -19,10 +19,12 @@ class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QPlainTextEdit;
 class QPushButton;
 class QSpinBox;
 class QStackedWidget;
 class QTableWidget;
+class QTableView;
 class QThread;
 class QTimer;
 class QTreeWidget;
@@ -35,6 +37,7 @@ class QLineSeries;
 class QValueAxis;
 
 class SimulatorWorker;
+class SimpleTableModel;
 
 class MainWindow : public QMainWindow
 {
@@ -91,6 +94,7 @@ private slots:
     void onAlarmClose();
 
     void onHistoryQuery();
+    void onHistoryExport();
     void onSimClear();
     void onSoundToggled(bool on);
     void onStudentUsageQuery();
@@ -188,7 +192,8 @@ private:
     QTableWidget *m_ruleTable = nullptr;
 
     QComboBox *m_alarmStatusFilter = nullptr;
-    QTableWidget *m_alarmTable = nullptr;
+    QTableView *m_alarmTable = nullptr;
+    SimpleTableModel *m_alarmModel = nullptr;
     QPushButton *m_btnAck = nullptr;
     QPushButton *m_btnClose = nullptr;
     QHash<int, QString> m_alarmStatus;
@@ -196,13 +201,15 @@ private:
     QComboBox *m_historyRoom = nullptr;
     QDateTimeEdit *m_historyStart = nullptr;
     QDateTimeEdit *m_historyEnd = nullptr;
-    QTableWidget *m_historyTable = nullptr;
+    QTableView *m_historyTable = nullptr;
+    SimpleTableModel *m_historyModel = nullptr;
     QLabel *m_historyCount = nullptr;
 
     QPushButton *m_simTogglePage = nullptr;
     QLabel *m_simStateLabel = nullptr;
     QComboBox *m_simDevice = nullptr;
     QLabel *m_simActionLabel = nullptr;
+    QPlainTextEdit *m_commLog = nullptr;
 
     QCheckBox *m_soundCheck = nullptr;
     QLabel *m_settingsUser = nullptr;
@@ -223,7 +230,8 @@ private:
     QDateTimeEdit *m_stuUsageStart = nullptr;
     QDateTimeEdit *m_stuUsageEnd = nullptr;
     QLabel *m_stuUsageSummary = nullptr;
-    QTableWidget *m_stuUsageTable = nullptr;
+    QTableView *m_stuUsageTable = nullptr;
+    SimpleTableModel *m_stuUsageModel = nullptr;
 
     QLabel *m_stuPayRoom = nullptr;
     QLabel *m_stuPayUsage = nullptr;

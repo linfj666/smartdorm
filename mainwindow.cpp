@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include "database.h"
 #include "dialogs.h"
+#include "tablemodel.h"
 #include "worker.h"
 
 #include <QAbstractItemView>
@@ -14,19 +15,25 @@
 #include <QDebug>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QDoubleSpinBox>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QFont>
 #include <QFrame>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMap>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalBlocker>
@@ -36,7 +43,9 @@
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTableWidget>
+#include <QTableView>
 #include <QTextEdit>
+#include <QTextStream>
 #include <QThread>
 #include <QTime>
 #include <QTimer>
@@ -113,6 +122,17 @@ static QString formatTime(qint64 ms)
     return QDateTime::fromMSecsSinceEpoch(ms).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
 }
 
+static QString csvField(const QString &value)
+{
+    QString v = value;
+    if (v.contains(QLatin1Char(',')) || v.contains(QLatin1Char('"'))
+            || v.contains(QLatin1Char('\n')) || v.contains(QLatin1Char('\r'))) {
+        v.replace(QLatin1Char('"'), QStringLiteral("\"\""));
+        return QLatin1Char('"') + v + QLatin1Char('"');
+    }
+    return v;
+}
+
 static QColor levelColor(const QString &level)
 {
     if (level == QStringLiteral("紧急"))
@@ -148,6 +168,20 @@ static QTableWidgetItem *cellItem(const QString &text, Qt::Alignment alignment =
     return item;
 }
 
+static void setupTableView(QTableView *view)
+{
+    view->setSelectionBehavior(QAbstractItemView::SelectRows);
+    view->setSelectionMode(QAbstractItemView::SingleSelection);
+    view->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    view->setAlternatingRowColors(true);
+    view->setWordWrap(false);
+    view->setShowGrid(false);
+    view->verticalHeader()->setVisible(false);
+    view->verticalHeader()->setDefaultSectionSize(30);
+    view->horizontalHeader()->setHighlightSections(false);
+    view->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+}
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
@@ -177,6 +211,12 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_worker, &SimulatorWorker::alarmRecovered, this, &MainWindow::onAlarmRecovered);
     connect(m_worker, &SimulatorWorker::simulatorStateChanged, this, &MainWindow::onSimulatorStateChanged);
     connect(m_worker, &SimulatorWorker::deviceOnlineChanged, this, &MainWindow::onDeviceOnlineChanged);
+    connect(m_worker, &SimulatorWorker::communicationLine, this, [this](const QString &line) {
+        if (m_commLog) {
+            m_commLog->appendPlainText(line);
+            m_commLog->ensureCursorVisible();
+        }
+    });
     m_workerThread->start();
 
     m_uiTimer = new QTimer(this);
@@ -242,7 +282,7 @@ void MainWindow::applyGlobalStyle()
             background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px;
             padding: 5px 8px; min-height: 22px;
         }
-        QTableWidget, QTreeWidget { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;
+        QTableWidget, QTableView, QTreeWidget { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;
                                     alternate-background-color: #f8fafc;
                                     selection-background-color: #ccfbf1; selection-color: #0f172a; }
         QHeaderView::section { background: #f8fafc; border: none; border-bottom: 1px solid #e2e8f0;
@@ -686,19 +726,23 @@ QWidget *MainWindow::createAlarmPage()
     header->addWidget(refresh);
     layout->addLayout(header);
 
-    m_alarmTable = new QTableWidget(page);
-    setupTable(m_alarmTable, {
+    m_alarmModel = new SimpleTableModel(this);
+    m_alarmTable = new QTableView(page);
+    setupTableView(m_alarmTable);
+    m_alarmTable->setModel(m_alarmModel);
+    m_alarmModel->setRows({
         QStringLiteral("ID"), QStringLiteral("开始时间"), QStringLiteral("房间"),
         QStringLiteral("设备"), QStringLiteral("报警内容"), QStringLiteral("等级"),
         QStringLiteral("来源"), QStringLiteral("状态"), QStringLiteral("确认人")
-    });
+    }, {}, 4);
     m_alarmTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_alarmTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
     layout->addWidget(m_alarmTable, 1);
 
     connect(m_alarmStatusFilter, &QComboBox::currentIndexChanged,
             this, [this](int) { onAlarmFilterChanged(); });
-    connect(m_alarmTable, &QTableWidget::itemSelectionChanged, this, &MainWindow::onAlarmSelectionChanged);
+    connect(m_alarmTable->selectionModel(), &QItemSelectionModel::selectionChanged,
+            this, &MainWindow::onAlarmSelectionChanged);
     connect(m_btnAck, &QPushButton::clicked, this, &MainWindow::onAlarmAck);
     connect(m_btnClose, &QPushButton::clicked, this, &MainWindow::onAlarmClose);
     connect(refresh, &QPushButton::clicked, this, [this] { refreshAlarms(); });
@@ -733,6 +777,8 @@ QWidget *MainWindow::createHistoryPage()
     header->addWidget(m_historyEnd);
     auto *query = new QPushButton(QStringLiteral("查询"), page);
     header->addWidget(query);
+    auto *exportBtn = new QPushButton(QStringLiteral("导出 CSV"), page);
+    header->addWidget(exportBtn);
     header->addStretch(1);
     layout->addLayout(header);
 
@@ -740,18 +786,22 @@ QWidget *MainWindow::createHistoryPage()
     m_historyCount->setObjectName(QStringLiteral("sectionHint"));
     layout->addWidget(m_historyCount);
 
-    m_historyTable = new QTableWidget(page);
-    setupTable(m_historyTable, {
+    m_historyModel = new SimpleTableModel(this);
+    m_historyTable = new QTableView(page);
+    setupTableView(m_historyTable);
+    m_historyTable->setModel(m_historyModel);
+    m_historyModel->setRows({
         QStringLiteral("时间"), QStringLiteral("房间"), QStringLiteral("设备"),
         QStringLiteral("电压(V)"), QStringLiteral("电流(A)"), QStringLiteral("功率(W)"),
         QStringLiteral("电量(kWh)"), QStringLiteral("温度(℃)"), QStringLiteral("烟雾"),
         QStringLiteral("漏电")
-    });
+    }, {});
     m_historyTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    for (int col = 3; col < m_historyTable->columnCount(); ++col)
+    for (int col = 3; col < 10; ++col)
         m_historyTable->horizontalHeader()->setSectionResizeMode(col, QHeaderView::Stretch);
     layout->addWidget(m_historyTable, 1);
     connect(query, &QPushButton::clicked, this, &MainWindow::onHistoryQuery);
+    connect(exportBtn, &QPushButton::clicked, this, &MainWindow::onHistoryExport);
     return page;
 }
 
@@ -767,8 +817,9 @@ QWidget *MainWindow::createSimulatorPage()
     layout->addWidget(title);
 
     auto *desc = new QLabel(
-        QStringLiteral("模拟器每 1 秒为所有启用设备生成一条数据。异常按钮会持续约 10 秒；"
-                       "“设备离线”持续约 20 秒，用于触发超过 15 秒无数据的离线规则。"), page);
+        QStringLiteral("请先运行独立设备模拟器 device_simulator.exe（TCP 127.0.0.1:45454，JSON 消息）。"
+                       "点击“启动模拟”后，本程序通过 QTcpSocket 连接网关并下发 start_stream 命令；"
+                       "异常按钮通过命令消息触发，并显示模拟器的 ACK 应答。"), page);
     desc->setWordWrap(true);
     desc->setObjectName(QStringLiteral("sectionHint"));
     layout->addWidget(desc);
@@ -778,7 +829,7 @@ QWidget *MainWindow::createSimulatorPage()
     m_simTogglePage->setObjectName(QStringLiteral("simToggle"));
     connect(m_simTogglePage, &QPushButton::clicked, this, &MainWindow::onSimulatorToggle);
     controlRow->addWidget(m_simTogglePage);
-    m_simStateLabel = new QLabel(QStringLiteral("模拟器已停止"), page);
+    m_simStateLabel = new QLabel(QStringLiteral("模拟器未连接"), page);
     m_simStateLabel->setObjectName(QStringLiteral("simState"));
     controlRow->addWidget(m_simStateLabel);
     controlRow->addStretch(1);
@@ -830,7 +881,19 @@ QWidget *MainWindow::createSimulatorPage()
     m_simActionLabel = new QLabel(QStringLiteral("尚未注入异常"), page);
     m_simActionLabel->setObjectName(QStringLiteral("simAction"));
     layout->addWidget(m_simActionLabel);
-    layout->addStretch(1);
+
+    auto *logTitle = new QLabel(QStringLiteral("通信日志（gateway ↔ smartdorm，最近 300 行；完整日志写入 communication.log）"), page);
+    logTitle->setStyleSheet(QStringLiteral("font-size: 13px; font-weight: 700; color: #334155;"));
+    layout->addWidget(logTitle);
+    m_commLog = new QPlainTextEdit(page);
+    m_commLog->setReadOnly(true);
+    m_commLog->setMaximumBlockCount(300);
+    m_commLog->setLineWrapMode(QPlainTextEdit::NoWrap);
+    m_commLog->setStyleSheet(QStringLiteral(
+        "QPlainTextEdit { background: #0b1220; color: #dbeafe; border: 1px solid #334155; "
+        "border-radius: 8px; padding: 8px; font-family: Consolas, \"Microsoft YaHei\"; font-size: 11px; }"));
+    m_commLog->setMinimumHeight(150);
+    layout->addWidget(m_commLog, 1);
     return page;
 }
 
@@ -1018,14 +1081,17 @@ QWidget *MainWindow::createStudentUsagePage()
     m_stuUsageSummary->setObjectName(QStringLiteral("sectionHint"));
     layout->addWidget(m_stuUsageSummary);
 
-    m_stuUsageTable = new QTableWidget(page);
-    setupTable(m_stuUsageTable, {
+    m_stuUsageModel = new SimpleTableModel(this);
+    m_stuUsageTable = new QTableView(page);
+    setupTableView(m_stuUsageTable);
+    m_stuUsageTable->setModel(m_stuUsageModel);
+    m_stuUsageModel->setRows({
         QStringLiteral("时间"), QStringLiteral("设备"), QStringLiteral("电压(V)"),
         QStringLiteral("电流(A)"), QStringLiteral("功率(W)"), QStringLiteral("电量(kWh)"),
         QStringLiteral("温度(℃)"), QStringLiteral("烟雾"), QStringLiteral("漏电")
-    });
+    }, {});
     m_stuUsageTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    for (int col = 3; col < m_stuUsageTable->columnCount(); ++col)
+    for (int col = 3; col < 9; ++col)
         m_stuUsageTable->horizontalHeader()->setSectionResizeMode(col, QHeaderView::Stretch);
     layout->addWidget(m_stuUsageTable, 1);
     return page;
@@ -1262,6 +1328,10 @@ void MainWindow::switchPage(int index)
         refreshRulesTable();
     } else if (index == PageAlarms) {
         refreshAlarms();
+    } else if (index == PageHistory) {
+        const QDateTime now = QDateTime::currentDateTime();
+        m_historyEnd->setDateTime(now);
+        m_historyStart->setDateTime(now.addSecs(-3600));
     } else if (index == PageSimulator) {
         updateSimulatorDeviceCombo();
     } else if (index == PageSettings) {
@@ -1271,6 +1341,9 @@ void MainWindow::switchPage(int index)
     } else if (index == PageStudentHome) {
         refreshStudentHome();
     } else if (index == PageStudentUsage) {
+        const QDateTime now = QDateTime::currentDateTime();
+        m_stuUsageEnd->setDateTime(now);
+        m_stuUsageStart->setDateTime(now.addSecs(-3600));
         onStudentUsageQuery();
     } else if (index == PageStudentPayment) {
         refreshStudentPayment();
@@ -1826,30 +1899,22 @@ void MainWindow::refreshAlarms()
         rows.append(r);
     }
     m_alarmStatus.clear();
-    m_alarmTable->clearContents();
-    m_alarmTable->setRowCount(rows.size());
-    for (int row = 0; row < rows.size(); ++row) {
-        const Row &r = rows.at(row);
+    QVector<QStringList> displayRows;
+    displayRows.reserve(rows.size());
+    for (const Row &r : rows) {
         m_alarmStatus.insert(r.id, r.status);
-        auto *idItem = cellItem(QString::number(r.id));
-        idItem->setData(Qt::UserRole, r.id);
-        m_alarmTable->setItem(row, 0, idItem);
-        m_alarmTable->setItem(row, 1, cellItem(r.time));
-        m_alarmTable->setItem(row, 2, cellItem(r.room));
-        m_alarmTable->setItem(row, 3, cellItem(r.device));
-        auto *messageItem = cellItem(r.message, Qt::AlignLeft);
-        messageItem->setToolTip(r.message);
-        m_alarmTable->setItem(row, 4, messageItem);
-        auto *levelItem = cellItem(r.level);
-        levelItem->setForeground(levelColor(r.level));
-        m_alarmTable->setItem(row, 5, levelItem);
-        auto *sourceItem = cellItem(r.source);
-        if (r.source == QStringLiteral("学生上报"))
-            sourceItem->setForeground(QColor(QStringLiteral("#7c3aed")));
-        m_alarmTable->setItem(row, 6, sourceItem);
-        m_alarmTable->setItem(row, 7, cellItem(r.status));
-        m_alarmTable->setItem(row, 8, cellItem(r.ack.isEmpty() ? QStringLiteral("—") : r.ack));
+        displayRows.append({QString::number(r.id), r.time, r.room, r.device, r.message,
+                            r.level, r.source, r.status,
+                            r.ack.isEmpty() ? QStringLiteral("—") : r.ack});
     }
+    m_alarmModel->setRows({
+        QStringLiteral("ID"), QStringLiteral("开始时间"), QStringLiteral("房间"),
+        QStringLiteral("设备"), QStringLiteral("报警内容"), QStringLiteral("等级"),
+        QStringLiteral("来源"), QStringLiteral("状态"), QStringLiteral("确认人")
+    }, displayRows, 4);
+    m_alarmTable->clearSelection();
+    m_alarmTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_alarmTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
     if (m_btnAck)
         m_btnAck->setEnabled(false);
     if (m_btnClose)
@@ -2310,7 +2375,7 @@ void MainWindow::setSimRunningUi(bool running)
     }
     if (m_simStateLabel)
         m_simStateLabel->setText(running ? QStringLiteral("运行中：每 1 秒生成全部启用设备数据")
-                                         : QStringLiteral("模拟器已停止"));
+                                         : QStringLiteral("未运行（请先启动 device_simulator.exe，再点“启动模拟”）"));
 }
 
 void MainWindow::onReadingReady(const Reading &reading)
@@ -2647,13 +2712,13 @@ void MainWindow::onAlarmSelectionChanged()
     if (!m_alarmTable) {
         return;
     }
-    const int row = m_alarmTable->currentRow();
+    const int row = m_alarmTable->currentIndex().row();
     if (row < 0) {
         if (m_btnAck) m_btnAck->setEnabled(false);
         if (m_btnClose) m_btnClose->setEnabled(false);
         return;
     }
-    const int id = m_alarmTable->item(row, 0)->data(Qt::UserRole).toInt();
+    const int id = m_alarmModel->cellText(row, 0).toInt();
     const QString status = m_alarmStatus.value(id);
     if (m_btnAck) m_btnAck->setEnabled(status == QStringLiteral("未确认"));
     if (m_btnClose) m_btnClose->setEnabled(status != QStringLiteral("已关闭"));
@@ -2663,10 +2728,10 @@ void MainWindow::onAlarmAck()
 {
     if (!m_alarmTable)
         return;
-    const int row = m_alarmTable->currentRow();
+    const int row = m_alarmTable->currentIndex().row();
     if (row < 0)
         return;
-    const int id = m_alarmTable->item(row, 0)->data(Qt::UserRole).toInt();
+    const int id = m_alarmModel->cellText(row, 0).toInt();
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     QSqlQuery q(Database::instance().mainDb());
     q.prepare(QStringLiteral(
@@ -2688,10 +2753,10 @@ void MainWindow::onAlarmClose()
 {
     if (!m_alarmTable)
         return;
-    const int row = m_alarmTable->currentRow();
+    const int row = m_alarmTable->currentIndex().row();
     if (row < 0)
         return;
-    const int id = m_alarmTable->item(row, 0)->data(Qt::UserRole).toInt();
+    const int id = m_alarmModel->cellText(row, 0).toInt();
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     QSqlQuery q(Database::instance().mainDb());
     q.prepare(QStringLiteral(
@@ -2762,21 +2827,98 @@ void MainWindow::onHistoryQuery()
         rows.append(r);
     }
 
-    m_historyTable->clearContents();
-    m_historyTable->setRowCount(rows.size());
-    for (int row = 0; row < rows.size(); ++row) {
-        const Row &r = rows.at(row);
-        const QStringList values = {r.time, r.room, r.device, r.voltage, r.current,
-                                    r.power, r.energy, r.temp, r.smoke, r.leakage};
-        for (int col = 0; col < values.size(); ++col) {
-            auto *item = cellItem(values.at(col));
-            if ((col == 8 && r.smoke == QStringLiteral("是"))
-                    || (col == 9 && r.leakage == QStringLiteral("是")))
-                item->setForeground(QColor(QStringLiteral("#dc2626")));
-            m_historyTable->setItem(row, col, item);
-        }
-    }
+    QVector<QStringList> displayRows;
+    displayRows.reserve(rows.size());
+    for (const Row &r : rows)
+        displayRows.append({r.time, r.room, r.device, r.voltage, r.current,
+                            r.power, r.energy, r.temp, r.smoke, r.leakage});
+    m_historyModel->setRows({
+        QStringLiteral("时间"), QStringLiteral("房间"), QStringLiteral("设备"),
+        QStringLiteral("电压(V)"), QStringLiteral("电流(A)"), QStringLiteral("功率(W)"),
+        QStringLiteral("电量(kWh)"), QStringLiteral("温度(℃)"), QStringLiteral("烟雾"),
+        QStringLiteral("漏电")
+    }, displayRows);
     m_historyCount->setText(QStringLiteral("已显示 %1 条（最多显示最近 1000 条）").arg(rows.size()));
+}
+
+void MainWindow::onHistoryExport()
+{
+    if (!m_historyTable)
+        return;
+    const qint64 begin = m_historyStart->dateTime().toMSecsSinceEpoch();
+    const qint64 end = m_historyEnd->dateTime().toMSecsSinceEpoch();
+    if (begin > end) {
+        QMessageBox::warning(this, QStringLiteral("导出条件"), QStringLiteral("开始时间不能晚于结束时间"));
+        return;
+    }
+    const int roomId = m_historyRoom ? m_historyRoom->currentData().toInt() : 0;
+
+    QSqlQuery q(Database::instance().mainDb());
+    QString sql = QStringLiteral(
+        "SELECT rd.ts,b.name,r.room_no,d.device_no,rd.voltage,rd.current,rd.power,"
+        "rd.energy,rd.temperature,rd.smoke,rd.leakage "
+        "FROM Reading rd LEFT JOIN Device d ON d.id=rd.device_id "
+        "LEFT JOIN Room r ON r.id=d.room_id LEFT JOIN Building b ON b.id=r.building_id "
+        "WHERE rd.ts>=? AND rd.ts<=? ");
+    if (roomId > 0)
+        sql += QStringLiteral("AND d.room_id=? ");
+    sql += QStringLiteral("ORDER BY rd.ts DESC LIMIT 1000");
+    q.prepare(sql);
+    q.addBindValue(begin);
+    q.addBindValue(end);
+    if (roomId > 0)
+        q.addBindValue(roomId);
+    if (!q.exec()) {
+        QMessageBox::warning(this, QStringLiteral("导出失败"), q.lastError().text());
+        return;
+    }
+
+    QStringList lines;
+    lines << QStringLiteral("时间,房间,设备,电压(V),电流(A),功率(W),电量(kWh),温度(℃),烟雾,漏电");
+    int count = 0;
+    while (q.next()) {
+        const QString time = formatTime(q.value(0).toLongLong());
+        const QString room = (q.value(1).toString() + QStringLiteral(" ") + q.value(2).toString()).trimmed();
+        const QStringList values = {
+            time, room, q.value(3).toString(),
+            QString::number(q.value(4).toDouble(), 'f', 1),
+            QString::number(q.value(5).toDouble(), 'f', 2),
+            QString::number(q.value(6).toDouble(), 'f', 1),
+            QString::number(q.value(7).toDouble(), 'f', 3),
+            QString::number(q.value(8).toDouble(), 'f', 1),
+            q.value(9).toInt() ? QStringLiteral("是") : QStringLiteral("否"),
+            q.value(10).toInt() ? QStringLiteral("是") : QStringLiteral("否")
+        };
+        QStringList escaped;
+        for (const QString &v : values)
+            escaped << csvField(v);
+        lines << escaped.join(QLatin1Char(','));
+        ++count;
+    }
+
+    const QString defaultName = QDir::homePath() + QStringLiteral("/smartdorm_history_")
+            + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"))
+            + QStringLiteral(".csv");
+    QString fileName = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出历史读数为 CSV"), defaultName,
+        QStringLiteral("CSV 文件 (*.csv);;所有文件 (*)"));
+    if (fileName.isEmpty())
+        return;
+    if (!fileName.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive))
+        fileName += QStringLiteral(".csv");
+
+    QFile file(fileName);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        QMessageBox::warning(this, QStringLiteral("导出失败"),
+                             QStringLiteral("无法写入文件：") + file.errorString());
+        return;
+    }
+    QByteArray bytes("\xEF\xBB\xBF");
+    bytes += (lines.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n")).toUtf8();
+    file.write(bytes);
+    file.close();
+    statusBar()->showMessage(QStringLiteral("已导出 %1 条读数：%2")
+                                 .arg(count).arg(QFileInfo(fileName).fileName()), 6000);
 }
 
 void MainWindow::onStudentAlarmFilterChanged()
@@ -2920,20 +3062,16 @@ void MainWindow::onStudentUsageQuery()
         rows.append(r);
     }
 
-    m_stuUsageTable->clearContents();
-    m_stuUsageTable->setRowCount(rows.size());
-    for (int row = 0; row < rows.size(); ++row) {
-        const Row &r = rows.at(row);
-        const QStringList values = {r.time, r.device, r.voltage, r.current, r.power,
-                                    r.energy, r.temp, r.smoke, r.leakage};
-        for (int col = 0; col < values.size(); ++col) {
-            auto *item = cellItem(values.at(col));
-            if ((col == 7 && r.smoke == QStringLiteral("是"))
-                    || (col == 8 && r.leakage == QStringLiteral("是")))
-                item->setForeground(QColor(QStringLiteral("#dc2626")));
-            m_stuUsageTable->setItem(row, col, item);
-        }
-    }
+    QVector<QStringList> displayRows;
+    displayRows.reserve(rows.size());
+    for (const Row &r : rows)
+        displayRows.append({r.time, r.device, r.voltage, r.current, r.power,
+                            r.energy, r.temp, r.smoke, r.leakage});
+    m_stuUsageModel->setRows({
+        QStringLiteral("时间"), QStringLiteral("设备"), QStringLiteral("电压(V)"),
+        QStringLiteral("电流(A)"), QStringLiteral("功率(W)"), QStringLiteral("电量(kWh)"),
+        QStringLiteral("温度(℃)"), QStringLiteral("烟雾"), QStringLiteral("漏电")
+    }, displayRows);
 
     const double used = roomEnergyBetween(m_user.roomId, begin, end);
     const double fee = roundMoney(used * kElectricityPrice);
