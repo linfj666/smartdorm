@@ -1,0 +1,248 @@
+{
+  "protocol": "smartdorm-v1",
+  "gateway_id": "dorm-gateway-01",
+  "heartbeat_interval_ms": 5000,
+  "telemetry_interval_ms": 1000,
+  "devices": [
+    {
+      "device_id": "D1-101",
+      "building": "1号楼",
+      "floor": 1,
+      "room": "101",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D1-102",
+      "building": "1号楼",
+      "floor": 1,
+      "room": "102",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D1-103",
+      "building": "1号楼",
+      "floor": 1,
+      "room": "103",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D1-104",
+      "building": "1号楼",
+      "floor": 1,
+      "room": "104",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D1-105",
+      "building": "1号楼",
+      "floor": 1,
+      "room": "105",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D1-201",
+      "building": "1号楼",
+      "floor": 2,
+      "room": "201",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D1-202",
+      "building": "1号楼",
+      "floor": 2,
+      "room": "202",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D1-203",
+      "building": "1号楼",
+      "floor": 2,
+      "room": "203",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D1-204",
+      "building": "1号楼",
+      "floor": 2,
+      "room": "204",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D1-205",
+      "building": "1号楼",
+      "floor": 2,
+      "room": "205",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D2-101",
+      "building": "2号楼",
+      "floor": 1,
+      "room": "101",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D2-102",
+      "building": "2号楼",
+      "floor": 1,
+      "room": "102",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D2-103",
+      "building": "2号楼",
+      "floor": 1,
+      "room": "103",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D2-104",
+      "building": "2号楼",
+      "floor": 1,
+      "room": "104",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D2-105",
+      "building": "2号楼",
+      "floor": 1,
+      "room": "105",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D2-201",
+      "building": "2号楼",
+      "floor": 2,
+      "room": "201",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D2-202",
+      "building": "2号楼",
+      "floor": 2,
+      "room": "202",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D2-203",
+      "building": "2号楼",
+      "floor": 2,
+      "room": "203",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D2-204",
+      "building": "2号楼",
+      "floor": 2,
+      "room": "204",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D2-205",
+      "building": "2号楼",
+      "floor": 2,
+      "room": "205",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D3-101",
+      "building": "3号楼",
+      "floor": 1,
+      "room": "101",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D3-102",
+      "building": "3号楼",
+      "floor": 1,
+      "room": "102",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D3-103",
+      "building": "3号楼",
+      "floor": 1,
+      "room": "103",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D3-104",
+      "building": "3号楼",
+      "floor": 1,
+      "room": "104",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D3-105",
+      "building": "3号楼",
+      "floor": 1,
+      "room": "105",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D3-201",
+      "building": "3号楼",
+      "floor": 2,
+      "room": "201",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D3-202",
+      "building": "3号楼",
+      "floor": 2,
+      "room": "202",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D3-203",
+      "building": "3号楼",
+      "floor": 2,
+      "room": "203",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D3-204",
+      "building": "3号楼",
+      "floor": 2,
+      "room": "204",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    },
+    {
+      "device_id": "D3-205",
+      "building": "3号楼",
+      "floor": 2,
+      "room": "205",
+      "rated_power_w": 1000.0,
+      "phase": "A"
+    }
+  ]
+}
