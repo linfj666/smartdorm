@@ -56,6 +56,16 @@ mingw32-make -j8
 
 模拟器默认监听 `127.0.0.1:45454`，打印连接、`start_stream`/`stop_stream`、异常注入命令和 ACK 的日志。主程序退出只断开 TCP 连接，模拟器进程仍需手动关闭。
 
+### 一键 Release 构建与部署
+
+关闭正在运行的 `smartdorm.exe` 和 `device_simulator.exe` 后，在项目根目录执行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_release.ps1 -Clean
+```
+
+脚本使用 `qmake` + `mingw32-make` 构建两个 Release 程序，复制 `README.md` 和 `docs/`，再调用 `windeployqt` 收集 Qt 运行依赖，输出目录为 `dist\SmartDorm_Release\`。如果 Qt 不在默认路径，可传 `-QtRoot`、`-MingwBin` 参数。
+
 首次运行主程序会在可执行文件同目录创建 `smartdorm.db`，自动生成：
 
 - 3 栋楼、每栋 2 层 × 5 间房，共 30 间房；

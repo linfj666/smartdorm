@@ -10,5 +10,8 @@ build*/
 *.db-shm
 *.db-wal
 logs/
+dist/
+communication.log
+simulator_state.json
 Thumbs.db
 .DS_Store
